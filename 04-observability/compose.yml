@@ -1,0 +1,122 @@
+services:
+  # Go сервис для генерации логов
+  go-app:
+    build:
+      context: .
+      dockerfile: Dockerfile.go-app
+    container_name: go-app
+    ports:
+      - "8080:8080"
+    environment:
+      - LOG_OUTPUT=stderr
+#    depends_on:
+ #     - logstash
+    networks:
+      - api-network
+
+  # # Elasticsearch
+  # elasticsearch:
+  #   image: elasticsearch:9.1.5
+  #   container_name: elasticsearch
+  #   environment:
+  #     - discovery.type=single-node
+  #     - xpack.security.enabled=false
+  #     - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+  #     - cluster.routing.allocation.disk.threshold_enabled=false
+  #   volumes:
+  #     - elasticsearch_data:/usr/share/elasticsearch/data
+  #   ports:
+  #     - "9200:9200"
+  #   networks:
+  #     - api-network
+
+  # Logstash с сбором из stderr
+  # logstash:
+  #   image: logstash:9.1.5
+  #   container_name: logstash
+  #   volumes:
+  #     - ./logstash/config/logstash.conf:/usr/share/logstash/pipeline/logstash.conf
+  #   ports:
+  #     - "5044:5044"
+  #     - "9600:9600"
+  #   environment:
+  #     - LS_JAVA_OPTS=-Xmx1024m -Xms1024m
+  #   depends_on:
+  #     - elasticsearch
+  #   networks:
+  #     - api-network
+
+  # filebeat:
+  #   image: elastic/filebeat:8.18.8
+  #   container_name: filebeat
+  #   user: root
+  #   volumes:
+  #     - /var/lib/docker/containers:/var/lib/docker/containers:ro
+  #     - /var/run/docker.sock:/var/run/docker.sock
+  #     - ./filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+  #   depends_on:
+  #     - logstash
+  #   networks:
+  #     - api-network
+  
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-admin-api'
+    networks:
+      - api-network
+    depends_on:
+      - go-app
+  
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - grafana_data:/var/lib/grafana
+    networks:
+      - api-network
+    depends_on:
+      - prometheus
+  
+  node_exporter:
+    image: prom/node-exporter:latest
+    container_name: node_exporter
+    command:
+      - '--path.rootfs=/host'
+    ports:
+      - "9100:9100"
+    networks:
+      - api-network
+    pid: host
+    restart: unless-stopped
+    volumes:
+      - '/:/host:ro,rslave'
+
+volumes:
+  elasticsearch_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+networks:
+  api-network:
+    driver: bridge

@@ -1,0 +1,25 @@
+FROM golang:1.25-alpine3.22
+
+WORKDIR /app
+
+# Установка зависимостей
+RUN apk add --no-cache git
+
+# Копирование зависимостей
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Копирование исходного кода
+COPY ./cmd ./cmd
+COPY ./internal ./internal
+
+# Сборка приложения с проверкой ошибок
+RUN go build -o main ./cmd/server/main.go && \
+    chmod +x main
+
+# Очистка временных файлов
+RUN rm -rf /tmp/.cache
+
+EXPOSE 8080
+
+CMD ["./main"]

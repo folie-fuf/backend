@@ -1,0 +1,22 @@
+filebeat.inputs:
+  - type: container
+    enabled: true
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    stream: stderr
+    processors:
+      - add_docker_metadata: ~
+      - drop_event:
+          when:
+            not:
+              equals:
+                container.name: "go-app"
+    json.keys_under_root: true
+    json.add_error_key: true
+
+output.logstash:
+  hosts: ["logstash:5044"]
+
+setup.template.enabled: false
+
+logging.level: info
